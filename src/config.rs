@@ -116,6 +116,19 @@ const CHARS: &[char] = &[
 pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];
 pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";
 
+// AV Screen Share (Ashlar-Vellum build), change ID1 (see README-ASHLAR-VELLUM.md in the
+// rustdesk-av repo): every AV customer-build ID is 10 digits starting with "2" (the staff
+// build will use "3"), so the server's monitoring can tell AV customers, AV staff, the fleet
+// (upstream desktop IDs, at most 9 digits) and strangers apart. 2,000,000,000-2,999,999,999
+// stays below u32::MAX and outside upstream's mobile range (1,000,000,000-1,999,999,999).
+// Permanent for the AV build: do not remove when merging upstream.
+pub const AV_ID_PREFIX: &str = "2";
+
+/// `n` = the 9-digit part (MAC-derived, at most 0x1FFFFFFF = 536,870,911, or random).
+pub fn av_prefixed_id(n: u32) -> String {
+    format!("{}{:09}", AV_ID_PREFIX, n % 1_000_000_000)
+}
+
 pub const RENDEZVOUS_PORT: i32 = 21116;
 pub const RELAY_PORT: i32 = 21117;
 pub const WS_RENDEZVOUS_PORT: i32 = 21118;
@@ -1200,8 +1213,10 @@ impl Config {
                     id = (id << 8) | (*x as u32);
                 }
                 id &= 0x1FFFFFFF;
+                // AV change ID1: prefixed (see av_prefixed_id); upstream: Some(id.to_string()).
+                let id = av_prefixed_id(id);
                 log::info!("Generated id {}", id);
-                Some(id.to_string())
+                Some(id)
             } else {
                 None
             }
@@ -1416,7 +1431,9 @@ impl Config {
         // to-do: how about if one ip register a lot of ids?
         let id = Self::get_id();
         let mut rng = rand::thread_rng();
-        let new_id = rng.gen_range(1_000_000_000..2_000_000_000).to_string();
+        // AV change ID1: prefixed (see av_prefixed_id); upstream:
+        // rng.gen_range(1_000_000_000..2_000_000_000).to_string()
+        let new_id = av_prefixed_id(rng.gen_range(0u32..1_000_000_000u32));
         Config::set_id(&new_id);
         log::info!("id updated from {} to {}", id, new_id);
     }
