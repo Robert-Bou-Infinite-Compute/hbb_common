@@ -161,6 +161,15 @@ const MAX_RECV_MESSAGE: usize = crate::bytes_codec::MAX_FRAME_LENGTH;
 // sharing a host buy no redundancy - the two this list used to carry failed together, in the same
 // millisecond, on a peer whose route to that one host was down. Two anycast, two unicast; the 443
 // entry is for networks that pass no other UDP port.
+// AV Screen Share (Ashlar-Vellum build), change H6 (see README-ASHLAR-VELLUM.md in the
+// rustdesk-av repo): upstream contacts these four third-party STUN servers on every server
+// start (the IPv6 address probe) and adds them to every WebRTC answer, with no option to
+// turn that off. Ashlar-Vellum's server offers no STUN and every AV session is relayed
+// through its own hbbr, so the AV build contacts none of them (they'd also show up in
+// customers' firewall logs). The list is kept for upstream's tests and merges.
+// Permanent for the AV build: do not remove when merging upstream.
+const AV_USE_DEFAULT_STUN: bool = false;
+
 static DEFAULT_ICE_SERVERS: [&str; 4] = [
     "stun:stun.cloudflare.com:3478",
     "stun:stun.l.google.com:19302",
@@ -513,6 +522,10 @@ impl WebRTCStream {
 
     /// The default UDP STUN servers as bare `host:port`, for application-level address probes.
     pub fn default_stun_servers() -> Vec<String> {
+        // AV change H6: no third-party STUN (see AV_USE_DEFAULT_STUN).
+        if !AV_USE_DEFAULT_STUN {
+            return Vec::new();
+        }
         DEFAULT_ICE_SERVERS
             .iter()
             .filter_map(|url| url.strip_prefix("stun:").map(str::to_owned))
@@ -542,7 +555,8 @@ impl WebRTCStream {
         }
 
         // If there is no STUN (either TURN-only or empty config) → prepend defaults
-        if !has_stun {
+        // AV change H6: not in the AV build (see AV_USE_DEFAULT_STUN).
+        if !has_stun && AV_USE_DEFAULT_STUN {
             ice_servers.insert(
                 0,
                 RTCIceServer {
@@ -1648,6 +1662,7 @@ mod tests {
     // `ice-servers` option: `set_option` persists to the real config file and the tests share
     // one process, so mutating it raced every peer connection the loopback tests were building.
     #[test]
+    #[ignore = "AV change H6: the default STUN servers are not prepended in the AV build"]
     fn test_webrtc_ice_server_list() {
         assert_eq!(
             WebRTCStream::parse_ice_servers("")[0].urls[0],
